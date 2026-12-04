@@ -1,0 +1,377 @@
+{
+  "id": "wf3-fb-ig-orders",
+  "name": "٣- طلبات فيسبوك وانستجرام",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "fb-orders",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "w3get",
+      "name": "تحقق ميتا (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.query['hub.verify_token'] }}",
+              "rightValue": "PUT_VERIFY_TOKEN_HERE",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w3ifv",
+      "name": "التوكن صح؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.challenge'] }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w3resp",
+      "name": "رد التحقق",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "forbidden",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "w3deny",
+      "name": "رفض",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fb-orders",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "w3post",
+      "name": "رسالة ماسنجر/انستجرام",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w3man",
+      "name": "تشغيل تجريبي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// عيّنة رسالة ماسنجر للتجربة\nreturn [{ json: { body: { object: 'page', entry: [{ id: 'PAGE_ID', time: Date.now(), messaging: [{\n  sender: { id: 'PSID_SAMPLE' }, recipient: { id: 'PAGE_ID' }, timestamp: Date.now(),\n  message: { mid: 'm.SAMPLE', text: 'عايز أطلب 2 كابل شحن، متاحين؟' }\n}] }] } } }];\n"
+      },
+      "id": "w3samp",
+      "name": "عيّنة رسالة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// يقرأ رسالة فيسبوك ماسنجر أو انستجرام\nconst out = [];\nfor (const item of $input.all()) {\n  const b = item.json.body || item.json;\n  const entries = b.entry || [];\n  for (const e of entries) {\n    const msgs = e.messaging || (e.standby ? [] : []);\n    for (const m of msgs) {\n      if (!m.message || m.message.is_echo) continue;         // تجاهل رسايل الصفحة نفسها\n      const text = (m.message.text || '').trim();\n      if (!text) continue;                                    // مرفقات/ستيكرز تتجاهل\n      out.push({ json: {\n        platform: e.object === 'instagram' ? 'انستجرام' : 'فيسبوك',\n        senderId: m.sender && m.sender.id,\n        pageId: m.recipient && m.recipient.id,\n        text,\n        mid: m.message.mid,\n        receivedAt: new Date().toISOString()\n      }});\n    }\n  }\n}\nreturn out;\n"
+      },
+      "id": "w3parse",
+      "name": "استخراج الرسالة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ⚙️ بيانات ميتا — بتتضاف لكل عنصر جاي من غير ما تضيع البيانات\nconst cfg = {\n  apiBase: 'https://graph.facebook.com/v21.0',\n  token: 'PUT_PAGE_OR_WA_TOKEN_HERE',\n  phoneNumberId: 'PUT_WA_PHONE_NUMBER_ID',\n  verifyToken: 'PUT_VERIFY_TOKEN_HERE'\n};\nreturn $input.all().map(i => ({ json: { ...i.json, ...cfg } }));\n"
+      },
+      "id": "w3cfg",
+      "name": "إعدادات ميتا",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 🧾 يفهم الطلب، يجهّز صف الشيت، ويكتب رد للعميل\nconst norm = (s) => String(s || '')\n  .replace(/[\\u064B-\\u0652\\u0670\\u0640]/g, '')\n  .replace(/[إأآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')\n  .replace(/\\s+/g, ' ').trim().toLowerCase();\n\nconst out = [];\nfor (const item of $input.all()) {\n  const s = norm(item.json.text);\n  const has = (...w) => w.some(x => s.includes(norm(x)));\n  const isOrder = has('اطلب','عايز','محتاج','اوردر','طلب','احجز','ابعتلي','متاح','فيه عندكم','بكام','سعر');\n  const qty = (String(item.json.text).match(/\\d+/) || [])[0] || '1';\n  const code = 'ORD-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + String(Math.floor(Math.random() * 9000) + 1000);\n\n  const reply = isOrder\n    ? 'تمام ✅ سجلنا طلبك برقم ' + code + '.\\nهنأكدلك التوفر والسعر وموعد التوصيل في أقرب وقت.'\n    : 'أهلًا بيك 👋 ابعتيلي اسم المنتج أو رقمه، وهنقولك السعر والتوفر على طول.';\n\n  out.push({ json: {\n    ...item.json,\n    isOrder, code, qty,\n    reply,\n    row: {\n      'التاريخ': new Date().toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }),\n      'المنصة': item.json.platform,\n      'رقم العميل': item.json.senderId,\n      'نص الرسالة': item.json.text,\n      'رقم الطلب': isOrder ? code : '',\n      'الحالة': isOrder ? 'جديد' : 'استفسار',\n      'رد تلقائي': reply\n    }\n  }});\n}\nreturn out;\n"
+      },
+      "id": "w3order",
+      "name": "فهم الطلب والرد",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "PUT_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Orders",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "w3sheet",
+      "name": "أضف الطلب للشيت",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('إعدادات ميتا').first().json.apiBase }}/{{ $('استخراج الرسالة').first().json.pageId }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('إعدادات ميتا').first().json.token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient: { id: $('استخراج الرسالة').first().json.senderId }, messaging_type: 'RESPONSE', message: { text: $('فهم الطلب والرد').first().json.reply } }) }}",
+        "options": {}
+      },
+      "id": "w3send",
+      "name": "رد على العميل",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        260
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w3end",
+      "name": "تم",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## طلبات فيسبوك وانستجرام\n\nكل رسالة على الصفحة بتتحول لطلب في شيت + رد تلقائي للعميل.\n\n**لازم تعملي:**\n1. App في Meta for Developers + صفحة فيسبوك أو حساب انستجرام بزنس.\n2. صلاحيات pages_messaging / instagram_manage_messages (تحتاج مراجعة من ميتا).\n3. تحطي رابط الويب هوك في إعدادات الويب هوك، والتوكن في نود «إعدادات ميتا».\n4. شيت اسمه Orders.",
+        "height": 340,
+        "width": 560,
+        "color": 4
+      },
+      "id": "st3",
+      "name": "ملاحظة",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -360
+      ]
+    }
+  ],
+  "connections": {
+    "تحقق ميتا (GET)": {
+      "main": [
+        [
+          {
+            "node": "التوكن صح؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "التوكن صح؟": {
+      "main": [
+        [
+          {
+            "node": "رد التحقق",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "رفض",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "رسالة ماسنجر/انستجرام": {
+      "main": [
+        [
+          {
+            "node": "استخراج الرسالة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تشغيل تجريبي": {
+      "main": [
+        [
+          {
+            "node": "عيّنة رسالة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "عيّنة رسالة": {
+      "main": [
+        [
+          {
+            "node": "استخراج الرسالة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "استخراج الرسالة": {
+      "main": [
+        [
+          {
+            "node": "إعدادات ميتا",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "إعدادات ميتا": {
+      "main": [
+        [
+          {
+            "node": "فهم الطلب والرد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "فهم الطلب والرد": {
+      "main": [
+        [
+          {
+            "node": "أضف الطلب للشيت",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "أضف الطلب للشيت": {
+      "main": [
+        [
+          {
+            "node": "رد على العميل",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "رد على العميل": {
+      "main": [
+        [
+          {
+            "node": "تم",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}
