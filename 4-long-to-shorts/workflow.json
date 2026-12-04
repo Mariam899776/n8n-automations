@@ -1,0 +1,198 @@
+{
+  "id": "wf4-long-to-shorts",
+  "name": "٤- فيديو طويل ← شورتس بكابشن",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "w4man",
+      "name": "فيديو جديد",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 🎬 إعدادات مهمة القص — عدّلي المسار هنا\nconst cfg = {\n  inputVideo: '/path/to/long-video.mp4',\n  outputDir: '/path/to/shorts',\n  scriptPath: '/path/to/shorts.py',\n  maxSeconds: 60,\n  maxClips: 5,\n  language: 'ar',\n  burnCaptions: true\n};\nreturn [{ json: cfg }];\n"
+      },
+      "id": "w4task",
+      "name": "إعدادات المهمة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "command": "=python3 \"{{ $json.scriptPath }}\" --input \"{{ $json.inputVideo }}\" --outdir \"{{ $json.outputDir }}\" --max {{ $json.maxSeconds }} --count {{ $json.maxClips }} --lang {{ $json.language }} --json",
+        "executeOnce": false
+      },
+      "id": "w4cmd",
+      "name": "قص + كابشن (ffmpeg + whisper)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        440,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.stdout || '';\nlet res = {};\ntry { res = JSON.parse(raw.trim().split('\\n').pop()); } catch (e) { return [{ json: { ok: false, error: 'مش قادر أقرأ نتيجة السكربت', stdout: raw } }]; }\nconst clips = res.clips || [];\nif (!clips.length) return [{ json: { ok: false, error: 'مفيش مقاطع اتقصت', res } }];\nreturn clips.map(c => ({ json: { ok: true, ...c } }));"
+      },
+      "id": "w4parse",
+      "name": "اقرأ النتيجة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w4if",
+      "name": "نجح؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w4ok",
+      "name": "المقاطع جاهزة للنشر",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        40
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w4err",
+      "name": "فيه خطأ",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## فيديو طويل ← شورتس/ريلز بكابشن\n\n**قبل التشغيل:** نود «إعدادات المهمة» فيه مسار الفيديو، فولدر الناتج، ومسار السكربت shorts.py.\n\n**السكربت بيعمل:** يلاقي المقاطع اللي فيها كلام، يقصها أقل من ٦٠ ثانية، يعمل نسخة ٩:١٦ بخلفية مموّهة، ويكتب الكابشن محروق على الفيديو + ملف .srt.\n\n**ملاحظة:** تحويل الكلام لنص محتاج faster-whisper (مجاني، بيشتغل على جهازك).",
+        "height": 320,
+        "width": 560,
+        "color": 4
+      },
+      "id": "st4",
+      "name": "ملاحظة",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -140
+      ]
+    }
+  ],
+  "connections": {
+    "فيديو جديد": {
+      "main": [
+        [
+          {
+            "node": "إعدادات المهمة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "إعدادات المهمة": {
+      "main": [
+        [
+          {
+            "node": "قص + كابشن (ffmpeg + whisper)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "قص + كابشن (ffmpeg + whisper)": {
+      "main": [
+        [
+          {
+            "node": "اقرأ النتيجة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "اقرأ النتيجة": {
+      "main": [
+        [
+          {
+            "node": "نجح؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "نجح؟": {
+      "main": [
+        [
+          {
+            "node": "المقاطع جاهزة للنشر",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "فيه خطأ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}
