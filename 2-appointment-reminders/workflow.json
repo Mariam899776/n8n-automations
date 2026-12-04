@@ -35,7 +35,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// مواعيد تجربة: واحد بكرة، واحد بعد ٣ ساعات، واحد بعد ٣ أيام\nconst pad = (n) => String(n).padStart(2, '0');\nconst fmt = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());\nconst now = Date.now();\nconst mk = (h, name, phone, done24, doneDay) => ({ json: {\n  'الميعاد': fmt(new Date(now + h * 3600e3)),\n  'الاسم': name, 'الموبايل': phone,\n  'تم تذكير ٢٤ ساعة': done24, 'تم تذكير يوم الميعاد': doneDay, row_number: 2\n}});\nreturn [\n  mk(24, 'أحمد سامي', '201111111111', '', ''),\n  mk(3, 'منى عبد الله', '201222222222', 'تم', ''),\n  mk(72, 'خالد فتحي', '201333333333', '', '')\n];\n"
+        "jsCode": "// مواعيد تجربة: واحد بكرة، واحد بعد ٣ ساعات، واحد بعد ٣ أيام\nconst pad = (n) => String(n).padStart(2, '0');\nconst fmt = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());\nconst now = Date.now();\nconst mk = (h, name, phone, done24, doneDay) => ({ json: {\n  'الميعاد': fmt(new Date(now + h * 3600e3)),\n  'الاسم': name, 'الموبايل': phone,\n  'تم تذكير ٢٤ ساعة': done24, 'تم تذكير يوم الميعاد': doneDay, row_number: 2\n}});\nreturn [\n  mk(24, 'أحمد سامي', '201000000002', '', ''),\n  mk(3, 'منى عبد الله', '201000000003', 'تم', ''),\n  mk(72, 'خالد فتحي', '201000000004', '', '')\n];\n"
       },
       "id": "w2samp",
       "name": "مواعيد تجربة",
