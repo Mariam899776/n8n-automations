@@ -31,7 +31,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// عيّنة رسالة للتجربة — بدّل النص وشغّل \"Execute workflow\"\nconst sample = {\n  body: { entry: [{ changes: [{ value: {\n    messaging_product: 'whatsapp',\n    metadata: { display_phone_number: '201000000000', phone_number_id: 'SAMPLE_PHONE_ID' },\n    contacts: [{ profile: { name: 'عميل تجربة' }, wa_id: '201234567890' }],\n    messages: [{ from: '201234567890', id: 'wamid.SAMPLE', timestamp: '0', type: 'text',\n      text: { body: 'بكام الشاحن السريع؟' } }]\n  } }] }] }\n};\nreturn [{ json: sample }];\n"
+        "jsCode": "// عيّنة رسالة للتجربة — بدّل النص وشغّل \"Execute workflow\"\nconst sample = {\n  body: { entry: [{ changes: [{ value: {\n    messaging_product: 'whatsapp',\n    metadata: { display_phone_number: '201000000009', phone_number_id: 'SAMPLE_PHONE_ID' },\n    contacts: [{ profile: { name: 'عميل تجربة' }, wa_id: '201000000001' }],\n    messages: [{ from: '201000000001', id: 'wamid.SAMPLE', timestamp: '0', type: 'text',\n      text: { body: 'بكام الشاحن السريع؟' } }]\n  } }] }] }\n};\nreturn [{ json: sample }];\n"
       },
       "id": "w1sample",
       "name": "عيّنة رسالة (للتجربة)",
@@ -57,7 +57,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ⚙️ مكان واحد للتعديل: بيانات المحل والإعدادات\n// عدّلي القيم اللي تحت بس، وباقي الوورك فلو هيشتغل لوحده\nconst config = {\n  shopName: 'محل شبل للإلكترونيات',\n  hours: 'من ٨:٣٠ الصبح لـ ٨:٣٠ بالليل، الجمعة إجازة',\n  address: 'شارع الجيش، الزقازيق',\n  prices: {\n    'شاحن سريع': '١٥٠ جنيه',\n    'كابل شحن': '٤٠ جنيه',\n    'سماعة بلوتوث': '٢٥٠ جنيه',\n    'شاشة موبايل': 'من ٤٠٠ جنيه حسب الموديل'\n  },\n  services: ['إصلاح موبايلات', 'تركيب شاشات', 'بيع إكسسوارات'],\n  ownerPhone: 'PUT_OWNER_PHONE_HERE',\n  apiBase: 'https://graph.facebook.com/v21.0',\n  token: 'PUT_WHATSAPP_TOKEN_HERE',\n  shopPhoneNumberId: 'PUT_PHONE_NUMBER_ID_HERE'\n};\nreturn $input.all().map(i => ({ json: { ...i.json, config } }));\n"
+        "jsCode": "// ⚙️ مكان واحد للتعديل: بيانات المحل والإعدادات\n// عدّلي القيم اللي تحت بس، وباقي الوورك فلو هيشتغل لوحده\nconst config = {\n  shopName: 'محل النور للإلكترونيات',\n  hours: 'من ٨:٣٠ الصبح لـ ٨:٣٠ بالليل، الجمعة إجازة',\n  address: 'شارع الجمهورية، القاهرة',\n  prices: {\n    'شاحن سريع': '١٥٠ جنيه',\n    'كابل شحن': '٤٠ جنيه',\n    'سماعة بلوتوث': '٢٥٠ جنيه',\n    'شاشة موبايل': 'من ٤٠٠ جنيه حسب الموديل'\n  },\n  services: ['إصلاح موبايلات', 'تركيب شاشات', 'بيع إكسسوارات'],\n  ownerPhone: 'PUT_OWNER_PHONE_HERE',\n  apiBase: 'https://graph.facebook.com/v21.0',\n  token: 'PUT_WHATSAPP_TOKEN_HERE',\n  shopPhoneNumberId: 'PUT_PHONE_NUMBER_ID_HERE'\n};\nreturn $input.all().map(i => ({ json: { ...i.json, config } }));\n"
       },
       "id": "w1cfg",
       "name": "إعدادات المحل",
