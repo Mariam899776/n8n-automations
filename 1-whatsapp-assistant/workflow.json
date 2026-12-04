@@ -1,0 +1,429 @@
+{
+  "id": "wf1-whatsapp-assistant",
+  "name": "١- مساعد واتساب للمحلات والعيادات",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "shop-assistant",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "w1hook",
+      "name": "ويب هوك واتساب",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w1man",
+      "name": "تشغيل تجريبي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// عيّنة رسالة للتجربة — بدّل النص وشغّل \"Execute workflow\"\nconst sample = {\n  body: { entry: [{ changes: [{ value: {\n    messaging_product: 'whatsapp',\n    metadata: { display_phone_number: '201000000000', phone_number_id: 'SAMPLE_PHONE_ID' },\n    contacts: [{ profile: { name: 'عميل تجربة' }, wa_id: '201234567890' }],\n    messages: [{ from: '201234567890', id: 'wamid.SAMPLE', timestamp: '0', type: 'text',\n      text: { body: 'بكام الشاحن السريع؟' } }]\n  } }] }] }\n};\nreturn [{ json: sample }];\n"
+      },
+      "id": "w1sample",
+      "name": "عيّنة رسالة (للتجربة)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// يقرأ رسالة واتساب من ويب هوك ميتا ويرجّع رسالة واحدة موحّدة\nconst out = [];\nfor (const item of $input.all()) {\n  const b = item.json.body || item.json;          // ميتا بتحط الحمولة جوه body\n  const value = (b.entry && b.entry[0] && b.entry[0].changes && b.entry[0].changes[0] && b.entry[0].changes[0].value) || b.value || {};\n  const m = (value.messages || [])[0];\n  if (!m) continue;                                // تحديثات حالة (delivered/read) تتجاهل\n  const text = (m.text && m.text.body ? m.text.body : '').trim();\n  if (!text) continue;\n  out.push({ json: {\n    from: m.from,\n    name: (value.contacts && value.contacts[0] && value.contacts[0].profile && value.contacts[0].profile.name) || '',\n    text,\n    messageId: m.id,\n    phoneNumberId: (value.metadata && value.metadata.phone_number_id) || '',\n    receivedAt: new Date().toISOString()\n  }});\n}\nreturn out;\n"
+      },
+      "id": "w1parse",
+      "name": "قراءة الرسالة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ⚙️ مكان واحد للتعديل: بيانات المحل والإعدادات\n// عدّلي القيم اللي تحت بس، وباقي الوورك فلو هيشتغل لوحده\nconst config = {\n  shopName: 'محل شبل للإلكترونيات',\n  hours: 'من ٨:٣٠ الصبح لـ ٨:٣٠ بالليل، الجمعة إجازة',\n  address: 'شارع الجيش، الزقازيق',\n  prices: {\n    'شاحن سريع': '١٥٠ جنيه',\n    'كابل شحن': '٤٠ جنيه',\n    'سماعة بلوتوث': '٢٥٠ جنيه',\n    'شاشة موبايل': 'من ٤٠٠ جنيه حسب الموديل'\n  },\n  services: ['إصلاح موبايلات', 'تركيب شاشات', 'بيع إكسسوارات'],\n  ownerPhone: 'PUT_OWNER_PHONE_HERE',\n  apiBase: 'https://graph.facebook.com/v21.0',\n  token: 'PUT_WHATSAPP_TOKEN_HERE',\n  shopPhoneNumberId: 'PUT_PHONE_NUMBER_ID_HERE'\n};\nreturn $input.all().map(i => ({ json: { ...i.json, config } }));\n"
+      },
+      "id": "w1cfg",
+      "name": "إعدادات المحل",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 🧠 فهم السؤال وكتابة الرد — من غير أي API مدفوع\nconst norm = (s) => String(s || '')\n  .replace(/[\\u064B-\\u0652\\u0670\\u0640]/g, '')\n  .replace(/[إأآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')\n  .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')\n  .replace(/\\s+/g, ' ').trim().toLowerCase();\n\nconst out = [];\nfor (const item of $input.all()) {\n  const cfg = item.json.config || {};\n  const text = item.json.text || '';\n  const s = norm(text);\n  const has = (...w) => w.some(x => s.includes(norm(x)));\n  const prices = cfg.prices || {};\n  const name = cfg.shopName || 'المحل';\n  let intent = 'other', reply = '', needsOwner = false;\n\n  const strip = (x) => x.replace(/(^|\\s)ال/g, '$1');\n  const matched = Object.keys(prices).filter(k => strip(s).includes(strip(norm(k))));\n\n  if (has('شكوي','مشكله','زعلان','غلط','مكسور','بايظ','ارجع','استرجاع','فلوسي','نصب','موظف','حد بشري')) {\n    intent = 'escalate'; needsOwner = true;\n    reply = 'معلش على اللي حصل. حوّلت رسالتك لحد من الفريق وهيتواصل معاك في أقرب وقت.';\n  } else if (has('احجز','حجز','موعد','ميعاد','دور','استني')) {\n    intent = 'booking';\n    const hasTime = /[0-9٠-٩]/.test(text) || has('بكره','النهارده','بعد','الاسبوع','الصبح','بالليل','المسا','الظهر','يوم');\n    reply = hasTime\n      ? 'تمام ✅ سجلت طلب حجزك، وهنأكدلك الميعاد في أقرب وقت.'\n      : 'تحت أمرك للحجز ✅\\nابعتيلي في رسالة واحدة: اسمك + اليوم والساعة اللي تناسبك.';\n  } else if (has('بكام','سعر','اسعار','كام','price')) {\n    intent = 'price';\n    reply = matched.length\n      ? 'أسعار ' + matched.map(k => k + ': ' + prices[k]).join('\\n') + '\\n\\nتحب نجهزهولك؟'\n      : 'دي أسعارنا:\\n' + Object.entries(prices).map(([k, v]) => '• ' + k + ': ' + v).join('\\n') + '\\n\\nقولي عايز إيه بالظبط.';\n  } else if (has('مواعيد','امتي','مفتوح','ساعات','بتفتح','بتقفل','فاضي','open','hours')) {\n    intent = 'hours';\n    reply = 'مواعيد ' + name + ': ' + (cfg.hours || '') + '\\n' + (cfg.address ? 'العنوان: ' + cfg.address : '');\n  } else if (has('فين','عنوان','مكان','لوكيشن','address')) {\n    intent = 'location';\n    reply = 'إحنا في ' + (cfg.address || '') + '.\\nالمواعيد: ' + (cfg.hours || '');\n  } else if (has('سلام','اهلا','هاي','مرحبا','صباح','مساء','hello','hi')) {\n    intent = 'greeting';\n    reply = 'أهلًا بيك في ' + name + ' 👋\\nتحب تعرف إيه؟ الأسعار، المواعيد، أو تحجز ميعاد؟';\n  } else {\n    intent = 'other';\n    reply = 'مش متأكد إني فهمت قصدك 🙏\\nتحب تعرف الأسعار، المواعيد، ولا تحجز ميعاد؟';\n  }\n\n  out.push({ json: {\n    ...item.json,\n    intent,\n    reply,\n    needsOwner,\n    waPayload: { messaging_product: 'whatsapp', to: item.json.from, type: 'text', text: { body: reply } }\n  }});\n}\nreturn out;\n"
+      },
+      "id": "w1brain",
+      "name": "رد المساعد",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.intent }}",
+              "rightValue": "booking",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w1if",
+      "name": "الطلب حجز؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// يجهّز صف الحجز اللي هيتكتب في الشيت\nconst now = new Date();\nreturn $input.all().map(i => ({\n  json: {\n    'وقت الرسالة': now.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' }),\n    'رقم العميل': i.json.from,\n    'اسم العميل': i.json.name || '',\n    'نص الطلب': i.json.text,\n    'الحالة': 'جديد',\n    'رد البوت': i.json.reply,\n    waPayload: i.json.waPayload\n  }\n}));\n"
+      },
+      "id": "w1row",
+      "name": "تجهيز صف الحجز",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "PUT_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Bookings",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "w1sheet",
+      "name": "أضف الحجز للشيت",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1560,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.needsOwner ? 'yes' : 'no' }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w1if2",
+      "name": "تصعيد للمالك؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('إعدادات المحل').first().json.config.apiBase }}/{{ $('إعدادات المحل').first().json.config.shopPhoneNumberId }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('إعدادات المحل').first().json.config.token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('إعدادات المحل').first().json.config.ownerPhone, type: 'text', text: { body: 'رسالة محتاجة تدخلك من ' + ($('رد المساعد').first().json.name || $('رد المساعد').first().json.from) + ' | ' + $('رد المساعد').first().json.text } }) }}",
+        "options": {}
+      },
+      "id": "w1own",
+      "name": "بلّغ المالك",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('إعدادات المحل').first().json.config.apiBase }}/{{ $('إعدادات المحل').first().json.config.shopPhoneNumberId }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('إعدادات المحل').first().json.config.token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('رد المساعد').first().json.waPayload) }}",
+        "options": {}
+      },
+      "id": "w1send",
+      "name": "ابعت الرد على واتساب",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        80
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w1end",
+      "name": "تم",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2020,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## مساعد واتساب للمحلات والعيادات\n\n**قبل ما تشغّلي:**\n1. افتحي نود «إعدادات المحل» واكتبي الاسم والمواعيد والأسعار ورقم المالك.\n2. حطي التوكن ورقم الهاتف من WhatsApp Cloud API.\n3. اعملي Credential لـ Google Sheets واختاريها في نود «أضف الحجز للشيت».\n\n**للتجربة:** نود «تشغيل تجريبي» ← Execute workflow",
+        "height": 320,
+        "width": 560,
+        "color": 4
+      },
+      "id": "st1",
+      "name": "ملاحظة",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -280
+      ]
+    }
+  ],
+  "connections": {
+    "ويب هوك واتساب": {
+      "main": [
+        [
+          {
+            "node": "قراءة الرسالة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تشغيل تجريبي": {
+      "main": [
+        [
+          {
+            "node": "عيّنة رسالة (للتجربة)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "عيّنة رسالة (للتجربة)": {
+      "main": [
+        [
+          {
+            "node": "قراءة الرسالة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "قراءة الرسالة": {
+      "main": [
+        [
+          {
+            "node": "إعدادات المحل",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "إعدادات المحل": {
+      "main": [
+        [
+          {
+            "node": "رد المساعد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "رد المساعد": {
+      "main": [
+        [
+          {
+            "node": "الطلب حجز؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "الطلب حجز؟": {
+      "main": [
+        [
+          {
+            "node": "تجهيز صف الحجز",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "تصعيد للمالك؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تجهيز صف الحجز": {
+      "main": [
+        [
+          {
+            "node": "أضف الحجز للشيت",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "أضف الحجز للشيت": {
+      "main": [
+        [
+          {
+            "node": "ابعت الرد على واتساب",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تصعيد للمالك؟": {
+      "main": [
+        [
+          {
+            "node": "بلّغ المالك",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ابعت الرد على واتساب",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "بلّغ المالك": {
+      "main": [
+        [
+          {
+            "node": "ابعت الرد على واتساب",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ابعت الرد على واتساب": {
+      "main": [
+        [
+          {
+            "node": "تم",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}
