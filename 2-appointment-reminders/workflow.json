@@ -1,0 +1,326 @@
+{
+  "id": "wf2-appointment-reminders",
+  "name": "٢- تذكير المواعيد أوتوماتيك",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "w2sch",
+      "name": "كل ١٥ دقيقة",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w2man",
+      "name": "تشغيل تجريبي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// مواعيد تجربة: واحد بكرة، واحد بعد ٣ ساعات، واحد بعد ٣ أيام\nconst pad = (n) => String(n).padStart(2, '0');\nconst fmt = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());\nconst now = Date.now();\nconst mk = (h, name, phone, done24, doneDay) => ({ json: {\n  'الميعاد': fmt(new Date(now + h * 3600e3)),\n  'الاسم': name, 'الموبايل': phone,\n  'تم تذكير ٢٤ ساعة': done24, 'تم تذكير يوم الميعاد': doneDay, row_number: 2\n}});\nreturn [\n  mk(24, 'أحمد سامي', '201111111111', '', ''),\n  mk(3, 'منى عبد الله', '201222222222', 'تم', ''),\n  mk(72, 'خالد فتحي', '201333333333', '', '')\n];\n"
+      },
+      "id": "w2samp",
+      "name": "مواعيد تجربة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "PUT_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Appointments",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "w2read",
+      "name": "اقرأ المواعيد",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ⚙️ بيانات ميتا — بتتضاف لكل عنصر جاي من غير ما تضيع البيانات\nconst cfg = {\n  apiBase: 'https://graph.facebook.com/v21.0',\n  token: 'PUT_PAGE_OR_WA_TOKEN_HERE',\n  phoneNumberId: 'PUT_WA_PHONE_NUMBER_ID',\n  verifyToken: 'PUT_VERIFY_TOKEN_HERE'\n};\nreturn $input.all().map(i => ({ json: { ...i.json, ...cfg } }));\n"
+      },
+      "id": "w2cfg",
+      "name": "إعدادات ميتا",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ⏰ يحدد مين محتاج تذكير دلوقتي (قبل ٢٤ ساعة + يوم الميعاد)\n// الميعاد في الشيت بصيغة: 2026-12-06 15:30 (توقيت القاهرة)\nconst toCairo = (d) => new Date(d.toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));\nconst out = [];\nconst now = new Date();\n\nfor (const item of $input.all()) {\n  const r = item.json;\n  const raw = r['الميعاد'] || r.appointment || r.date || '';\n  if (!raw) continue;\n  const when = new Date(String(raw).replace(' ', 'T') + (String(raw).includes('T') ? '' : ':00'));\n  if (isNaN(when.getTime())) continue;\n  const hours = (when.getTime() - now.getTime()) / 36e5;\n  const sent24 = String(r['تم تذكير ٢٤ ساعة'] || '').toLowerCase();\n  const sentDay = String(r['تم تذكير يوم الميعاد'] || '').toLowerCase();\n\n  let type = null;\n  if (hours >= 23 && hours <= 25 && !['true', '1', 'yes', 'تم'].includes(sent24)) type = '24h';\n  else if (hours >= 2 && hours <= 4 && !['true', '1', 'yes', 'تم'].includes(sentDay)) type = 'day';\n\n  if (!type) continue;\n\n  const name = r['الاسم'] || r['اسم العميل'] || 'عميلنا';\n  const time = when.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'full', timeStyle: 'short' });\n  const body = type === '24h'\n    ? 'أهلًا ' + name + '، فاكرينك بكرة 🗓\\nميعادك: ' + time + '\\nلو محتاج تغيّره ابعتيلي.'\n    : 'أهلًا ' + name + '، ميعادك النهاردة ⏰\\n' + time + '\\nمستنيينك.';\n\n  const phone = r['الموبايل'] || r['رقم العميل'] || r['الهاتف'] || '';\n  out.push({ json: {\n    phone, name, time, type, body,\n    reminderField: type === '24h' ? 'تم تذكير ٢٤ ساعة' : 'تم تذكير يوم الميعاد',\n    waPayload: { messaging_product: 'whatsapp', to: phone, type: 'template',\n      template: { name: 'appointment_reminder', language: { code: 'ar' },\n        components: [{ type: 'body', parameters: [{ type: 'text', text: name }, { type: 'text', text: time }] }] } }\n  }});\n}\nreturn out;\n"
+      },
+      "id": "w2calc",
+      "name": "احسب التذكيرات",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.body }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w2if",
+      "name": "في تذكير؟",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('إعدادات ميتا').first().json.apiBase }}/{{ $('إعدادات ميتا').first().json.phoneNumberId }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('إعدادات ميتا').first().json.token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.waPayload) }}",
+        "options": {}
+      },
+      "id": "w2send",
+      "name": "ابعت التذكير",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "PUT_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Appointments",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "الموبايل"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "w2upd",
+      "name": "حدّث حالة الإرسال",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1560,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w2end",
+      "name": "تم",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## تذكير المواعيد أوتوماتيك\n\nبيشتغل كل ١٥ دقيقة، يقرأ شيت المواعيد، ويبعت:\n- تذكير قبل الميعاد بـ ٢٤ ساعة\n- تذكير يوم الميعاد (قبلها ٢-٤ ساعات)\n\n**لازم تعملي:** شيت اسمه Appointments وأعمدته:\nالميعاد | الاسم | الموبايل | تم تذكير ٢٤ ساعة | تم تذكير يوم الميعاد\n\n**مهم:** الرسالة اللي بتبدأ منك (مش من العميل) لازم تكون Template موافق عليه من ميتا — الخطوات في ملف الشرح.",
+        "height": 320,
+        "width": 560,
+        "color": 4
+      },
+      "id": "st2",
+      "name": "ملاحظة",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -140
+      ]
+    }
+  ],
+  "connections": {
+    "كل ١٥ دقيقة": {
+      "main": [
+        [
+          {
+            "node": "اقرأ المواعيد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تشغيل تجريبي": {
+      "main": [
+        [
+          {
+            "node": "مواعيد تجربة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "مواعيد تجربة": {
+      "main": [
+        [
+          {
+            "node": "اقرأ المواعيد",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "اقرأ المواعيد": {
+      "main": [
+        [
+          {
+            "node": "إعدادات ميتا",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "إعدادات ميتا": {
+      "main": [
+        [
+          {
+            "node": "احسب التذكيرات",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "احسب التذكيرات": {
+      "main": [
+        [
+          {
+            "node": "في تذكير؟",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "في تذكير؟": {
+      "main": [
+        [
+          {
+            "node": "ابعت التذكير",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ابعت التذكير": {
+      "main": [
+        [
+          {
+            "node": "حدّث حالة الإرسال",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "حدّث حالة الإرسال": {
+      "main": [
+        [
+          {
+            "node": "تم",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}
