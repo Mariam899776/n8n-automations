@@ -10,8 +10,10 @@ shorts.py — يحوّل فيديو طويل لمقاطع شورتس/ريلز ٩
 """
 import argparse, json, os, re, shutil, subprocess, sys, tempfile
 
-FFMPEG = shutil.which('ffmpeg') or '/opt/instinct/media/bin/ffmpeg'
-FFPROBE = shutil.which('ffprobe') or '/opt/instinct/media/bin/ffprobe'
+# ffmpeg and ffprobe have to be on PATH. The script only reads the video and writes clips.
+FFMPEG = shutil.which('ffmpeg') or 'ffmpeg'
+FFPROBE = shutil.which('ffprobe') or 'ffprobe'
+# The caption font. Any font installed on the machine works; this one ships with Noto.
 FONT = 'Noto Naskh Arabic'
 
 
