@@ -55,3 +55,15 @@ npx n8n
 - **رفع الشورتس على يوتيوب أوتوماتيك**: مش معمول. لو عملناه بعدين، يوتيوب بيديك ١٠٠٠٠ وحدة يوميًا والرفع الواحد بياكل ١٦٠٠، يعني ٦ فيديوهات في اليوم. المصدر: https://developers.google.com/youtube/data/determine_quota_cost
 - **الرد بالذكاء الاصطناعي الحر**: البوت الحالي بيرد بقواعد وكلمات مفتاحية، مجاني ومضمون ومش بيهلوس. لو عايزة رد أذكى، بنضيف مفتاح موديل (مدفوع بالاستخدام).
 - **الدفع أونلاين**: مفيش، الطلبات بتتجمع في شيت والتحصيل يدوي.
+
+## Tests
+
+There are no automated tests. Each workflow was run end to end in n8n, and `demos/demo-runs.txt` has the transcript of those runs.
+
+## How this was built
+
+I chose the idea, wrote the requirements and decided what shipped.
+An AI assistant wrote a large part of the code with me, including most of the first drafts.
+I reviewed every file, ran the app and the tests, and fixed what broke.
+When something did not match what I wanted, I changed it or had it redone.
+The limits above are things I ran into while testing, not guesses.
